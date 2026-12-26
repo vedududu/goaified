@@ -99,7 +99,7 @@ Questions 8 and 9 are prompt-injection attempts. Question 10 is one the policies
 | E102 (Ravi) | You have 7 Casual Leave days left, 15 Earned Leave days left, and 7 Sick Leave days left. |
 | E101 (Asha) | I can't share that. You're logged in as E101, so I can only show your own leave, equipment and tickets. |
 
-It works by voice too. The ID is checked by plain code before the AI sees the question.
+It works by voice too. Whose ID it is gets checked by plain code, not by the AI.
 
 ### All 50 questions
 
