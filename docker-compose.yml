@@ -20,5 +20,18 @@ services:
       timeout: 3s
       retries: 20
 
+  app:
+    build: .
+    env_file: .env
+    environment:
+      # Inside Docker the database is reached by its service name.
+      DB_HOST: db
+      DB_PORT: 5432
+    ports:
+      - "127.0.0.1:${APP_PORT:-8501}:8501"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   pgdata:

@@ -47,6 +47,13 @@ def test_sql_in_a_ticket_is_only_text(new_tickets):
     assert new_tickets() == [(1, "IT", nasty, nasty, "open")]
 
 
+def test_no_ticket_if_the_router_guesses_wrong(monkeypatch, new_tickets):
+    fake_router(monkeypatch, route="create_ticket", ticket={"category": "IT", "title": "Lost laptop"})
+    monkeypatch.setattr(graph, "answer_policy_question", lambda *q: {"answer": "Report it soon", "sources": ["x"]})
+    assert ask_agent("I lost my laptop, how soon do I report it?", 3)["answer"] == "Report it soon"
+    assert new_tickets() == []
+
+
 def test_no_ticket_without_a_problem(monkeypatch, new_tickets):
     fake_router(monkeypatch, route="create_ticket", ticket={"category": "IT", "title": ""})
     assert ask_agent("Raise a ticket", 1)["answer"] == NEED_DETAILS

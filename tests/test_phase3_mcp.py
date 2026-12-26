@@ -6,7 +6,7 @@ import httpx
 import psycopg
 import pytest
 
-from helpdesk import config, llm
+from helpdesk import config, llm, mcp_client
 from helpdesk.config import APP_DB
 from helpdesk.graph import BUSY, DATA_TOOLS, PRIVATE, ask_agent
 from helpdesk.rag import DONT_KNOW
@@ -47,6 +47,20 @@ def test_leave_balance_matches_the_database_for_everyone():
                            "WHERE employee_id = %s", employee_id))
         rows = call_tool("get_leave_balance", employee_id=employee_id)
         assert {r["leave_type"]: r["remaining_days"] for r in rows} == expected
+
+
+def test_server_is_given_the_database_settings_but_no_keys(monkeypatch):
+    # Without this the app works on a laptop with a .env file but fails inside Docker.
+    monkeypatch.setenv("DB_PORT", "1")
+    with pytest.raises(ToolError):
+        mcp_client.McpConnection().run(_call_or_raise)
+    assert not any("KEY" in name for name in mcp_client.SERVER_SETTINGS)
+
+
+async def _call_or_raise(client):
+    result = await client.call_tool("list_employees", {})
+    if result.is_error:
+        raise RuntimeError("the wrong port was used, as expected")
 
 
 def test_sql_in_the_employee_id_is_rejected():

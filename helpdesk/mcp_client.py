@@ -3,6 +3,7 @@
 The server is started once, in the background, and stays open so each question is fast.
 """
 import asyncio
+import os
 import sys
 import threading
 from functools import lru_cache
@@ -10,6 +11,10 @@ from functools import lru_cache
 from mcp import Client, StdioServerParameters
 
 from helpdesk.config import ROOT
+
+
+# The server is a separate program. It gets the database settings it needs and no API keys.
+SERVER_SETTINGS = ("DB_HOST", "DB_PORT", "POSTGRES_DB", "APP_DB_PASSWORD")
 
 
 class ToolError(Exception):
@@ -38,7 +43,9 @@ class McpConnection:
             self.ready.set()
 
     async def _keep_open(self) -> None:
-        params = StdioServerParameters(command=sys.executable, args=["-m", "mcp_server.server"], cwd=str(ROOT))
+        settings = {name: os.environ[name] for name in SERVER_SETTINGS if name in os.environ}
+        params = StdioServerParameters(command=sys.executable, args=["-m", "mcp_server.server"],
+                                       cwd=str(ROOT), env=settings)
         async with Client(params) as client:
             self.client = client
             self.ready.set()

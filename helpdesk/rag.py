@@ -165,7 +165,8 @@ the numbered policy extracts.
 
 Rules:
 - Put the number of each extract you used after the fact it supports, like [1].
-- Include exact numbers, deadlines and approval steps that matter to the question.
+- Include the exact numbers, deadlines and approval steps that matter to the question, and what the
+  employee has to do next, with its time limit, if the extracts say so.
 - If the employee gives their own facts, apply the rule to them. Example: the rule says "at least
   60" and they have 50, so the answer is no.
 - Be brief: 1 to 4 sentences, in simple words.
@@ -196,13 +197,18 @@ def find_extracts(question: str) -> list[Chunk]:
     return chunks
 
 
-def answer_policy_question(question: str) -> dict:
-    """Returns {"answer": text, "sources": [...], "found": True/False}."""
+def answer_policy_question(question: str, original: str = "") -> dict:
+    """Returns {"answer": text, "sources": [...], "found": True/False}.
+
+    question is used for searching. original is what the employee really wrote: a translation can
+    lose details such as amounts, so the answer is always based on their own words.
+    """
     chunks = find_extracts(question)
     if chunks:
         extracts = "\n\n".join(f"[{n}] {c.full_text}" for n, c in enumerate(chunks, 1))
         reply = ask_json(config.ANSWER_MODEL, ANSWER_PROMPT,
-                         f"Policy extracts:\n{extracts}\n\nEmployee's question: {question}")
+                         f"Policy extracts:\n{extracts}\n\nEmployee's question: {original or question}\n"
+                         f"In English: {question}")
         answer = str(reply.get("answer") or "")
         used = sorted({int(n) for n in re.findall(r"\[(\d+)\]", answer)} & set(range(1, len(chunks) + 1)))
         # An answer that names no source is not trusted.
