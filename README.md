@@ -1,4 +1,4 @@
-# HR/IT Helpdesk Agent
+# Sentient: an HR/IT Helpdesk Agent
 
 [![tests](https://github.com/vedududu/goaified/actions/workflows/tests.yml/badge.svg)](https://github.com/vedududu/goaified/actions/workflows/tests.yml)
 

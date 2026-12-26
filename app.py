@@ -3,7 +3,7 @@ import streamlit as st
 
 from ui.look import STYLE
 
-st.set_page_config(page_title="Koyal Helpdesk", page_icon="ui/logo.svg", layout="wide")
+st.set_page_config(page_title="Sentient - HR/IT Helpdesk", page_icon="ui/logo.svg", layout="wide")
 st.html(STYLE)
 st.logo("ui/logo.svg", size="large")
 st.navigation({
