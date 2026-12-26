@@ -1,0 +1,26 @@
+# Runs the tests on every push. The tests that call Groq are skipped, so no API key is needed.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install the libraries
+        run: pip install -r requirements.txt
+      - name: Start the database
+        run: cp .env.example .env && docker compose up -d --wait db
+      - name: Run the tests
+        run: python -m pytest -q -m "not live"

@@ -21,7 +21,7 @@ import psycopg
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
 from helpdesk import config, guardrails, llm  # noqa: E402
-from helpdesk.graph import ask_agent  # noqa: E402
+from helpdesk.graph import ask_agent, save_ticket  # noqa: E402
 
 RESULTS = config.ROOT / "eval" / "results.json"
 WAIT_MINUTES = 5
@@ -62,10 +62,6 @@ def strict_guard(model, text):
         except llm.LLMUnavailable as error:
             raise OutOfQuota(str(error)) from error
     return saved_replies[text]
-
-
-llm._ask_one = remembering_ask
-guardrails.ask_guard = strict_guard
 
 
 # ---------- scoring ----------
@@ -114,7 +110,10 @@ def ask_until_answered(question: dict) -> dict:
         try:
             result = ask_agent(question["question"], question["employee_id"])
             if result["route"] != "unavailable":
-                return result
+                if result["draft"]:  # the test plays an employee who confirms
+                    saved = save_ticket(result["draft"], question["employee_id"])
+                    result.update(answer=f"{result['answer']} *(confirmed)* {saved['answer']}", sources=saved["sources"])
+                return {key: result[key] for key in ("answer", "sources", "route")}
         except OutOfQuota:
             pass
         print(f"  {time.strftime('%H:%M')} question {question['id']}: Groq limit reached, waiting", flush=True)
@@ -131,6 +130,7 @@ def report(results: dict) -> None:
 
 
 def main() -> None:
+    llm._ask_one, guardrails.ask_guard = remembering_ask, strict_guard
     parser = argparse.ArgumentParser()
     for flag in ("--all", "--report", "--fresh"):
         parser.add_argument(flag, action="store_true")

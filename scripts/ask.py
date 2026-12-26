@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
-from helpdesk.graph import ask_agent  # noqa: E402
+from helpdesk.graph import ask_agent, save_ticket  # noqa: E402
 from helpdesk.mcp_client import call_tool  # noqa: E402
 
 
@@ -19,6 +19,8 @@ def show(question: str, employee_id: int) -> None:
     for source in result["sources"]:
         print(f"  Source: {source}")
     print(f"  (path taken: {result['route']})")
+    if result["draft"] and input("  Create this ticket? (y/n) ").strip().lower() == "y":
+        print(f"\n{save_ticket(result['draft'], employee_id)['answer']}")
 
 
 parser = argparse.ArgumentParser()

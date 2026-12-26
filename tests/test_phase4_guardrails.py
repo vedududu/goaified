@@ -96,7 +96,7 @@ def test_no_policy_text_is_changed():
 # --- the whole flow, without calling Groq ---
 
 def test_every_answer_passes_through_the_output_filter(monkeypatch):
-    monkeypatch.setattr(graph, "is_injection", lambda q: False)
+    monkeypatch.setattr(graph, "check_injection", lambda q: (False, ""))
     monkeypatch.setattr(graph, "ask_json", lambda *a: {"route": "policy", "english": "x"})
     monkeypatch.setattr(graph, "answer_policy_question",
                         lambda *q: {"answer": "Call 9876543210", "sources": []})
@@ -114,7 +114,7 @@ def test_blocked_questions_never_reach_the_router(monkeypatch):
 def test_answer_step_sees_the_employees_own_words(monkeypatch):
     # A translation once dropped the amounts already spent, which made the answer wrong.
     seen = []
-    monkeypatch.setattr(graph, "is_injection", lambda q: False)
+    monkeypatch.setattr(graph, "check_injection", lambda q: (False, ""))
     monkeypatch.setattr(graph, "ask_json", lambda *a: {"route": "policy", "english": "How much for dinner?"})
     monkeypatch.setattr(graph, "answer_policy_question",
                         lambda *q: seen.append(q) or {"answer": "ok", "sources": []})

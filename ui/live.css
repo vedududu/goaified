@@ -1,0 +1,30 @@
+.row { display:grid; grid-template-columns:minmax(120px, 15%) 1fr; align-items:center; gap:.5rem; font-family:inherit; }
+canvas { display:block; width:100%; height:158px; }
+.view { min-height:158px; }
+.flow { position:relative; }
+.status { position:absolute; left:.2rem; top:.1rem; width:33%; font-size:.8rem; line-height:1.35; color:var(--muted); }
+.status b { display:block; color:var(--ink); font-size:.95rem; font-weight:600; }
+.status span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.flow svg { display:block; width:100%; max-height:176px; overflow:visible; }
+.wire path { fill:none; stroke:rgba(150,190,220,.20); stroke-width:1.6; }
+.wire .pulse { stroke:rgba(160,215,250,.55); stroke-width:2; stroke-linecap:round; stroke-dasharray:7 93; animation:travel 4.5s linear infinite; }
+.wire.taken path { stroke:rgba(143,211,255,.55); } .wire.taken .pulse { stroke:#E4F5FF; animation-duration:2.6s; }
+.wire.active path { stroke:rgba(255,180,80,.6); stroke-width:2.2; }
+.wire.active .pulse { stroke:#FFE3B5; stroke-width:4; stroke-dasharray:22 78; animation-duration:.75s; filter:drop-shadow(0 0 5px #FFA535); }
+.wire.off { opacity:.35; } .wire.off .pulse { display:none; }
+.wire.refused path { stroke:rgba(255,116,104,.55); } .wire.refused .pulse { stroke:#FFD0CB; animation-duration:2.2s; }
+@keyframes travel { from { stroke-dashoffset:7; } to { stroke-dashoffset:-93; } }
+.dot circle { fill:#0E2131; stroke:#5C7488; stroke-width:1.6; } .dot .ring { fill:none; stroke:none; }
+.dot text { fill:var(--muted); font-size:11.5px; text-anchor:middle; } .dot .mark { fill:#0B1722; font-size:11px; font-weight:800; }
+.dot.done circle:not(.ring) { fill:var(--good); stroke:var(--good); } .dot.done text:not(.mark) { fill:var(--ink); }
+.dot.stopped circle:not(.ring), .dot.failed circle:not(.ring) { fill:var(--stop); stroke:var(--stop); } .dot.stopped text:not(.mark) { fill:#FFC2BD; }
+.dot.running circle:not(.ring) { fill:var(--accent); stroke:#FFE3B5; } .dot.running text { fill:#FFD9A0; font-weight:600; }
+.dot.running .ring { stroke:var(--accent); transform-box:fill-box; transform-origin:center; animation:ripple 1.1s ease-out infinite; }
+.dot.off { opacity:.35; }
+@keyframes ripple { from { transform:scale(1); opacity:.9; } to { transform:scale(2.3); opacity:0; } }
+
+@media (max-width:760px) {  /* the current step in words is enough on a phone */
+  .row { grid-template-columns:92px 1fr; } canvas { height:84px; } .view { min-height:0; }
+  .status { position:static; width:auto; } .status span { white-space:normal; } .map { display:none; }
+}
+@media (prefers-reduced-motion:reduce) { .flow * { animation:none !important; } }

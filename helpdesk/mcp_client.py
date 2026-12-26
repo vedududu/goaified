@@ -14,7 +14,7 @@ from helpdesk.config import ROOT
 
 
 # The server is a separate program. It gets the database settings it needs and no API keys.
-SERVER_SETTINGS = ("DB_HOST", "DB_PORT", "POSTGRES_DB", "APP_DB_PASSWORD")
+SERVER_SETTINGS = ("DB_HOST", "DB_PORT", "POSTGRES_DB", "APP_DB_PASSWORD", "DB_SSLMODE")
 
 
 class ToolError(Exception):

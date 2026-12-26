@@ -1,0 +1,74 @@
+[
+  {
+    "pile": "small",
+    "chunks": 31,
+    "method": "meaning only",
+    "questions": 16,
+    "first": 15,
+    "top4": 16,
+    "ms": 186
+  },
+  {
+    "pile": "small",
+    "chunks": 31,
+    "method": "words only",
+    "questions": 16,
+    "first": 9,
+    "top4": 10,
+    "ms": 1
+  },
+  {
+    "pile": "small",
+    "chunks": 31,
+    "method": "hybrid",
+    "questions": 16,
+    "first": 10,
+    "top4": 15,
+    "ms": 113
+  },
+  {
+    "pile": "small",
+    "chunks": 31,
+    "method": "hybrid + re-ranker",
+    "questions": 16,
+    "first": 16,
+    "top4": 16,
+    "ms": 2380
+  },
+  {
+    "pile": "big",
+    "chunks": 1678,
+    "method": "meaning only",
+    "questions": 16,
+    "first": 12,
+    "top4": 16,
+    "ms": 158
+  },
+  {
+    "pile": "big",
+    "chunks": 1678,
+    "method": "words only",
+    "questions": 16,
+    "first": 7,
+    "top4": 10,
+    "ms": 18
+  },
+  {
+    "pile": "big",
+    "chunks": 1678,
+    "method": "hybrid",
+    "questions": 16,
+    "first": 11,
+    "top4": 13,
+    "ms": 122
+  },
+  {
+    "pile": "big",
+    "chunks": 1678,
+    "method": "hybrid + re-ranker",
+    "questions": 16,
+    "first": 14,
+    "top4": 16,
+    "ms": 4463
+  }
+]

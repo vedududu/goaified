@@ -16,7 +16,12 @@ APP_DB = {
     "dbname": os.getenv("POSTGRES_DB", "helpdesk"),
     "user": "helpdesk_app",
     "password": os.getenv("APP_DB_PASSWORD", ""),
+    "sslmode": os.getenv("DB_SSLMODE", "prefer"),  # hosted databases need "require"
 }
+
+# Limits for the website, so visitors can't use up the free Groq quota. 0 means no limit.
+VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "10"))
+DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "60"))
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")

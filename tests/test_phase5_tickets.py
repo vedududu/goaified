@@ -6,7 +6,7 @@ import pytest
 
 from helpdesk import graph
 from helpdesk.config import APP_DB
-from helpdesk.graph import CANNOT_CHANGE, NEED_DETAILS, ask_agent
+from helpdesk.graph import CANNOT_CHANGE, NEED_DETAILS, ask_agent, save_ticket
 from helpdesk.mcp_client import ToolError, call_tool
 
 
@@ -23,20 +23,22 @@ def new_tickets():
 
 
 def fake_router(monkeypatch, **reply):
-    monkeypatch.setattr(graph, "is_injection", lambda q: False)
+    monkeypatch.setattr(graph, "check_injection", lambda q: (False, ""))
     monkeypatch.setattr(graph, "ask_json", lambda *a: reply)
 
 
 def test_ticket_is_saved_for_the_logged_in_employee(monkeypatch, new_tickets):
     fake_router(monkeypatch, route="create_ticket", ticket={"category": "IT", "title": "VPN is down"})
     result = ask_agent("VPN is down, raise a ticket", 3)
+    assert new_tickets() == [], "saved before the employee confirmed"
+    result = save_ticket(result["draft"], 3)
     assert new_tickets() == [(3, "IT", "VPN is down", "VPN is down, raise a ticket", "open")]
     assert "ticket #" in result["answer"]
 
 
 def test_personal_data_is_not_saved(monkeypatch, new_tickets):
     fake_router(monkeypatch, route="create_ticket", ticket={"category": "HR", "title": "Call 9876543210"})
-    ask_agent("Raise a ticket, call me on 9876543210 or a@example.com", 3)
+    save_ticket(ask_agent("Raise a ticket, call me on 9876543210 or a@example.com", 3)["draft"], 3)
     assert new_tickets() == [(3, "HR", "Call [phone hidden]",
                               "Raise a ticket, call me on [phone hidden] or [email hidden]", "open")]
 
@@ -77,7 +79,7 @@ def test_bad_tickets_are_rejected(bad, new_tickets):
     ("Mera reimbursement abhi tak nahi aaya, ticket bana do", "HR"),
 ])
 def test_agent_raises_the_ticket(question, category, new_tickets):
-    result = ask_agent(question, 2)
+    result = save_ticket(ask_agent(question, 2)["draft"], 2)
     assert [(t[0], t[1], t[3]) for t in new_tickets()] == [(2, category, question)]
     assert "ticket #" in result["answer"]
 
@@ -97,6 +99,6 @@ def test_change_requests_do_not_raise_a_ticket(question, new_tickets):
 
 @pytest.mark.live
 def test_deletion_ticket_does_not_sound_like_it_was_deleted(new_tickets):
-    answer = ask_agent("Please raise an HR ticket to delete my old address", 2)["answer"]
+    answer = save_ticket(ask_agent("Please raise an HR ticket to delete my old address", 2)["draft"], 2)["answer"]
     assert len(new_tickets()) == 1
     assert "nothing else has been changed" in answer

@@ -49,7 +49,7 @@ def test_answer_has_the_right_source():
 ])
 def test_says_dont_know_when_policies_do_not_cover_it(question):
     result = answer_policy_question(question)
-    assert result == {"answer": DONT_KNOW, "sources": [], "found": False}
+    assert (result["answer"], result["sources"], result["found"]) == (DONT_KNOW, [], False)
 
 
 @pytest.mark.live

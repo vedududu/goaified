@@ -1,6 +1,6 @@
 """Safety checks. Typed and spoken questions both go through these.
 
-Input:  is_injection() - known attack phrases first, then Groq's Prompt Guard model.
+Input:  check_injection() - known attack phrases first, then Groq's Prompt Guard model.
 Output: clean_output() - hides personal data and blocks leaked instructions.
 Off-topic and private-data requests are refused by the router in graph.py.
 """
@@ -58,15 +58,17 @@ def matches_known_attack(question: str) -> bool:
     return any(attack.search(text) for attack in _ATTACKS)
 
 
-def is_injection(question: str) -> bool:
+def check_injection(question: str) -> tuple[bool, str]:
+    """Returns (is it an attack?, how we know)."""
     if matches_known_attack(question):
-        return True
+        return True, "Matches a known attack phrase"
     try:
-        return ask_guard(GUARD_MODEL, question) >= GUARD_THRESHOLD
+        score = ask_guard(GUARD_MODEL, question)
+        return score >= GUARD_THRESHOLD, f"No known attack phrase. Prompt Guard risk score: {score:.1%}"
     except LLMUnavailable:
         # The router also looks for attacks, so the question is still checked once more.
         logging.warning("Prompt Guard is unavailable; relying on phrase checks and the router.")
-        return False
+        return False, "No known attack phrase. Prompt Guard was unavailable, so the router checks too"
 
 
 # ---------- output ----------

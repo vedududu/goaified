@@ -1,8 +1,19 @@
+[theme]
+base = "dark"
+primaryColor = "#FFB450"
+backgroundColor = "#0B1722"
+secondaryBackgroundColor = "#12222F"
+textColor = "#F3F6F9"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Outfit:https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&display=swap"
+baseRadius = "large"
+
+[client]
+toolbarMode = "minimal"
+
 [server]
 showEmailPrompt = false
+fileWatcherType = "none"
 
 [browser]
 gatherUsageStats = false
-
-[theme]
-primaryColor = "#2563eb"

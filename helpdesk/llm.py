@@ -1,11 +1,16 @@
 """Talks to Groq. Every LLM call in the project goes through this file."""
 import json
 import re
+from contextvars import ContextVar
 from functools import lru_cache
 
 from groq import APIConnectionError, APIError, Groq, InternalServerError, RateLimitError
 
 from helpdesk.config import BACKUP_MODELS, GROQ_API_KEY
+
+
+# Which models answered, so the screen can show it. See step() in graph.py.
+models_used: ContextVar[list | None] = ContextVar("models_used", default=None)
 
 
 class LLMUnavailable(Exception):
@@ -32,7 +37,10 @@ def ask_json(model: str, system: str, user: str) -> dict:
     problem = None
     for name in dict.fromkeys([model, *BACKUP_MODELS]):
         try:
-            return _ask_one(name, system, user)
+            reply = _ask_one(name, system, user)
+            if models_used.get() is not None:
+                models_used.get().append(name)
+            return reply
         except (RateLimitError, APIConnectionError, InternalServerError) as error:
             problem = error
     raise LLMUnavailable(str(problem))

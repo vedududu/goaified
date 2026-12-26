@@ -2,13 +2,14 @@
 
 question -> input guardrail -> router -> policy search
                                       -> employee data (or policy search, if the records don't have it)
-                                      -> create ticket
+                                      -> ticket draft (saved only after the employee confirms)
          -> output guardrail -> answer
 
 Blocked, off-topic and private requests skip the middle part and get a fixed refusal.
 """
 import json
 import re
+from collections.abc import Callable
 from functools import lru_cache
 from typing import TypedDict
 
@@ -16,9 +17,10 @@ from langgraph.graph import END, START, StateGraph
 
 from helpdesk import config
 from helpdesk.guardrails import (BLOCKED, MAX_QUESTION_LENGTH, OFF_TOPIC, PRIVATE, TOO_LONG, clean_output,
-                                 is_injection, redact)
+                                 check_injection, redact)
 from helpdesk.llm import LLMUnavailable, ask_json
 from helpdesk.mcp_client import ToolError, call_tool
+from helpdesk.progress import track
 from helpdesk.rag import answer_policy_question
 
 # The only tools the agent may use, with the name shown to the employee as the source.
@@ -46,15 +48,21 @@ class State(TypedDict, total=False):
     route: str
     tools: list[str]
     ticket: dict         # category and title, when a ticket is wanted
+    draft: dict          # a ticket waiting for the employee to confirm
     answer: str
     sources: list[str]
 
 
 def input_guardrail(state: State) -> State:
-    if len(state["question"]) > MAX_QUESTION_LENGTH:
-        return {"route": "blocked", "answer": TOO_LONG, "sources": []}
-    if is_injection(state["question"]):
-        return {"route": "blocked", "answer": BLOCKED, "sources": []}
+    with track("safety") as step:
+        if len(state["question"]) > MAX_QUESTION_LENGTH:
+            attack, reason, answer = True, "The question is too long", TOO_LONG
+        else:
+            (attack, reason), answer = check_injection(state["question"]), BLOCKED
+        step["notes"].append(reason)
+        if attack:
+            step["status"] = "stopped"
+            return {"route": "blocked", "answer": answer, "sources": []}
     return {"route": "ok"}
 
 
@@ -105,29 +113,40 @@ ASKS_FOR_TICKET = re.compile(r"\b(tickets?|complaints?|shikayat|raise|open|log|l
                              r"|टिकट|शिकायत", re.I)
 
 
+ROUTE_NAMES = {
+    "policy": "Search the company policies", "employee_data": "Look up the employee's own records",
+    "create_ticket": "Prepare a ticket", "private": "Refuse: private information",
+    "off_topic": "Refuse: not about HR or IT", "blocked": "Refuse: looks like an attack",
+    "change_records": "Refuse: it can't change records",
+}
+
+
 def router(state: State) -> State:
-    try:
-        name = call_tool("get_profile", employee_id=state["employee_id"])[0]["name"]
-    except (ToolError, IndexError):
-        name = "unknown"  # policy questions still work without the database
-    reply = ask_json(config.FAST_MODEL, ROUTER_PROMPT,
-                     f"Logged-in employee: {name}\nQuestion: {state['question']}")
-    route = reply.get("route")
-    if route == "create_ticket" and not ASKS_FOR_TICKET.search(state["question"]):
-        route = "policy"
+    with track("route") as step:
+        try:
+            name = call_tool("get_profile", employee_id=state["employee_id"])[0]["name"]
+        except (ToolError, IndexError):
+            name = "unknown"  # policy questions still work without the database
+        reply = ask_json(config.FAST_MODEL, ROUTER_PROMPT,
+                         f"Logged-in employee: {name}\nQuestion: {state['question']}")
+        route, english = reply.get("route"), str(reply.get("english") or state["question"])
+        if route not in ROUTE_NAMES or (route == "create_ticket" and not ASKS_FOR_TICKET.search(state["question"])):
+            route = "policy"
+        step["notes"].append(ROUTE_NAMES[route])
+        if english.lower().strip(" ?.") != state["question"].lower().strip(" ?."):
+            step["notes"].append(f"Understood as: {redact(english)}")
+        if route in REFUSALS:
+            step["status"] = "stopped"
     tools = [t for t in reply.get("tools") or [] if t in DATA_TOOLS]
     return {
-        "employee_name": name,
-        "route": route if route in ("policy", "employee_data", "create_ticket", *REFUSALS) else "policy",
-        "tools": tools or list(DATA_TOOLS),
+        "employee_name": name, "route": route, "english": english, "tools": tools or list(DATA_TOOLS),
         "ticket": reply.get("ticket") if isinstance(reply.get("ticket"), dict) else {},
-        "english": str(reply.get("english") or state["question"]),
     }
 
 
 def policy(state: State) -> State:
     result = answer_policy_question(state["english"], state["question"])
-    return {"answer": result["answer"], "sources": result["sources"]}
+    return {key: result[key] for key in ("answer", "sources")}
 
 
 DATA_PROMPT = """You are an HR/IT helpdesk assistant. Answer the employee's question using ONLY their
@@ -150,28 +169,42 @@ Reply as JSON: {"found": true or false, "answer": "..."}"""
 
 def employee_data(state: State) -> State:
     try:
-        records = {tool: [{k: v for k, v in row.items() if v is not None}  # leave out empty fields
-                          for row in call_tool(tool, employee_id=state["employee_id"])]
-                   for tool in state["tools"]}
+        with track("records") as step:
+            records = {tool: [{k: v for k, v in row.items() if v is not None}  # leave out empty fields
+                              for row in call_tool(tool, employee_id=state["employee_id"])]
+                       for tool in state["tools"]}
+            step["notes"] += [f"{tool}: {len(rows)} found" for tool, rows in records.items()]
     except ToolError:
         return {"answer": UNAVAILABLE, "sources": []}
-    reply = ask_json(config.ANSWER_MODEL, DATA_PROMPT,
-                     f"Logged-in employee: {state['employee_name']}\nRecords:\n{json.dumps(records, ensure_ascii=False)}\n\n"
-                     f"Employee's question: {state['question']}\nIn English: {state['english']}")
-    if reply.get("found") is not True or not reply.get("answer"):
-        return {"route": "policy"}
+    with track("write_records") as step:
+        reply = ask_json(config.ANSWER_MODEL, DATA_PROMPT,
+                         f"Logged-in employee: {state['employee_name']}\n"
+                         f"Records:\n{json.dumps(records, ensure_ascii=False)}\n\n"
+                         f"Employee's question: {state['question']}\nIn English: {state['english']}")
+        if reply.get("found") is not True or not reply.get("answer"):
+            step["notes"].append("Not in these records, so the policies are searched next")
+            return {"route": "policy"}
     return {"answer": str(reply["answer"]), "sources": [DATA_TOOLS[t] for t in state["tools"]]}
 
 
 def create_ticket(state: State) -> State:
     title = str(state["ticket"].get("title") or "").strip()
+    with track("draft") as step:
+        step["notes"].append("Waiting for you to confirm. Nothing is saved yet" if title else "The problem is missing")
     if not title:
         return {"answer": NEED_DETAILS, "sources": []}
-    category = "HR" if str(state["ticket"].get("category")).upper() == "HR" else "IT"
+    # The description is the employee's own words, with personal data hidden.
+    draft = {"category": "HR" if str(state["ticket"].get("category")).upper() == "HR" else "IT",
+             "title": redact(title), "description": redact(state["question"])}
+    return {"answer": f"Here is a draft {draft['category']} ticket: \"{draft['title']}\". Shall I create it?",
+            "sources": [], "draft": draft}
+
+
+def save_ticket(draft: dict, employee_id: int) -> dict:
+    """Called when the employee clicks Create. employee_id comes from the login, like everywhere else."""
     try:
-        # The description is the employee's own words, with personal data hidden before saving.
-        saved = call_tool("create_ticket", employee_id=state["employee_id"], category=category,
-                          title=redact(title), description=redact(state["question"]))[0]
+        saved = call_tool("create_ticket", employee_id=employee_id, category=draft["category"],
+                          title=redact(draft["title"]), description=redact(draft["description"]))[0]
     except ToolError:
         return {"answer": UNAVAILABLE, "sources": []}
     return {"answer": f"I've raised {saved['category']} ticket #{saved['ticket_id']}: \"{saved['title']}\". "
@@ -184,7 +217,10 @@ def refuse(state: State) -> State:
 
 
 def output_guardrail(state: State) -> State:
-    return {"answer": clean_output(state["answer"])}
+    with track("privacy") as step:
+        cleaned = clean_output(state["answer"])
+        step["notes"].append("No personal data found" if cleaned == state["answer"] else "Personal data was hidden")
+    return {"answer": cleaned}
 
 
 @lru_cache
@@ -214,10 +250,23 @@ def _agent():
     return graph.compile()
 
 
-def ask_agent(question: str, employee_id: int) -> dict:
-    """Returns {"answer", "sources", "route"}."""
+def ask_agent(question: str, employee_id: int, on_step: Callable[[dict], None] | None = None) -> dict:
+    """Returns {"answer", "sources", "route", "steps", "draft"}. draft is None unless a ticket needs confirming.
+
+    on_step is called with all steps so far, every time one starts or finishes.
+    """
+    steps: dict[str, dict] = {}
+    result: dict = {}
     try:
-        result = _agent().invoke({"question": question, "employee_id": employee_id})
+        for kind, update in _agent().stream({"question": question, "employee_id": employee_id},
+                                            stream_mode=["custom", "values"]):
+            if kind == "values":
+                result = update
+                continue
+            steps[update["id"]] = update
+            if on_step:
+                on_step(steps)
     except LLMUnavailable:
-        return {"answer": BUSY, "sources": [], "route": "unavailable"}
-    return {key: result[key] for key in ("answer", "sources", "route")}
+        result = {"answer": BUSY, "sources": [], "route": "unavailable"}
+    return {**{key: result[key] for key in ("answer", "sources", "route")},
+            "steps": steps, "draft": result.get("draft")}

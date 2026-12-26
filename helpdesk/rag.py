@@ -18,6 +18,7 @@ from rank_bm25 import BM25Okapi
 
 from helpdesk import config
 from helpdesk.llm import ask_json
+from helpdesk.progress import track
 
 MAX_WORDS = 220  # longer sections are split into pieces of about this size
 DONT_KNOW = ("I don't know. I couldn't find this in the company policies or your records. "
@@ -36,6 +37,11 @@ class Chunk:
     @property
     def full_text(self) -> str:
         return f"{self.title} - {self.section}\n{self.text}"
+
+    @property
+    def label(self) -> str:
+        """Short name for the screen, without the company name some titles start with."""
+        return f"{self.title.split('|')[-1].strip()} > {self.section}"
 
 
 def split_document(text: str, source: str) -> list[Chunk]:
@@ -132,16 +138,28 @@ class PolicySearch:
 
     def hybrid(self, question: str, k: int) -> list[int]:
         """RRF: a chunk scores higher the nearer it is to the top of each list."""
-        scores: dict[int, float] = {}
-        for ranking in (self.by_meaning(question, 20), self.by_words(question, 20)):
-            for place, i in enumerate(ranking):
-                scores[i] = scores.get(i, 0) + 1 / (60 + place + 1)
-        return sorted(scores, key=lambda i: -scores[i])[:k]
+        with track("meaning") as step:
+            meaning = self.by_meaning(question, 20)
+            step["notes"].append(f"{len(meaning)} closest sections")
+        with track("words") as step:
+            words = self.by_words(question, 20)
+            step["notes"].append(f"{len(words)} sections share words")
+        with track("merge") as step:
+            scores: dict[int, float] = {}
+            for ranking in (meaning, words):
+                for place, i in enumerate(ranking):
+                    scores[i] = scores.get(i, 0) + 1 / (60 + place + 1)
+            best = sorted(scores, key=lambda i: -scores[i])[:k]
+            step["notes"].append(f"Best {len(best)} go forward")
+        return best
 
     def reranked(self, question: str, k: int, candidates: int = 10) -> list[tuple[int, float]]:
         ids = self.hybrid(question, candidates)
-        scores = _reranker().rerank(question, [self.chunks[i].full_text for i in ids])
-        return sorted(zip(ids, scores), key=lambda pair: -pair[1])[:k]
+        with track("rerank") as step:
+            scores = _reranker().rerank(question, [self.chunks[i].full_text for i in ids])
+            best = sorted(zip(ids, scores), key=lambda pair: -pair[1])[:k]
+            step["notes"] += [f"{score:.1f}  {self.chunks[i].label}" for i, score in best]
+        return best
 
     def search(self, question: str, k: int = 4) -> list[Chunk]:
         """The search the app uses. Returns nothing if no chunk is a good enough match."""
@@ -192,7 +210,9 @@ def find_extracts(question: str) -> list[Chunk]:
     """Search once. If nothing matches well, put the question in plain English and try again."""
     chunks = policy_search().search(question)
     if not chunks:
-        english = str(ask_json(config.FAST_MODEL, ENGLISH_PROMPT, question).get("english") or "")
+        with track("translate") as step:
+            english = str(ask_json(config.FAST_MODEL, ENGLISH_PROMPT, question).get("english") or "")
+            step["notes"].append("No good match, so the question was put in plain English")
         chunks = policy_search().search(english) if english else []
     return chunks
 
@@ -206,9 +226,11 @@ def answer_policy_question(question: str, original: str = "") -> dict:
     chunks = find_extracts(question)
     if chunks:
         extracts = "\n\n".join(f"[{n}] {c.full_text}" for n, c in enumerate(chunks, 1))
-        reply = ask_json(config.ANSWER_MODEL, ANSWER_PROMPT,
-                         f"Policy extracts:\n{extracts}\n\nEmployee's question: {original or question}\n"
-                         f"In English: {question}")
+        with track("write") as step:
+            reply = ask_json(config.ANSWER_MODEL, ANSWER_PROMPT,
+                             f"Policy extracts:\n{extracts}\n\nEmployee's question: {original or question}\n"
+                             f"In English: {question}")
+            step["notes"].append(f"Read the best {len(chunks)} sections")
         answer = str(reply.get("answer") or "")
         used = sorted({int(n) for n in re.findall(r"\[(\d+)\]", answer)} & set(range(1, len(chunks) + 1)))
         # An answer that names no source is not trusted.

@@ -18,6 +18,7 @@ from helpdesk.llm import ask_json  # noqa: E402
 from helpdesk.rag import PolicySearch, load_folder  # noqa: E402
 
 HANDBOOK = config.ROOT / ".scale_test" / "handbook"
+SAVED = config.ROOT / "eval" / "search_comparison.json"  # shown on the app's Results page
 LABELS = config.ROOT / "eval" / "search_labels.json"
 TOP = 4  # the app gives the LLM the best 4 chunks
 
@@ -77,6 +78,7 @@ def main() -> None:
     print(f"\n{len(questions)} policy questions. 'Top 4' = the right section reached the LLM.\n")
     print("| Pile | Search | Right one is 1st | In top 4 | Time per question |")
     print("|---|---|---|---|---|")
+    saved = []
     for pile, chunks in (("small", policies), ("big", policies + handbook)):
         index = PolicySearch(chunks, name="policies" if pile == "small" else "scale_test")
         methods = {
@@ -95,8 +97,11 @@ def main() -> None:
                 hits = [place(chunks[i]) in labels[str(q["id"])] for i in ids]
                 first += bool(hits and hits[0])
                 top += any(hits)
+            saved.append({"pile": pile, "chunks": len(chunks), "method": name, "questions": len(questions),
+                          "first": first, "top4": top, "ms": round(ms)})
             print(f"| {pile} ({len(chunks)} chunks) | {name} | {first}/{len(questions)} "
                   f"| {top}/{len(questions)} | {ms:.0f} ms |", flush=True)
+    SAVED.write_text(json.dumps(saved, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

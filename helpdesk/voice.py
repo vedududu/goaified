@@ -80,19 +80,28 @@ def speakable(text: str) -> str:
     return re.sub(r"[*_`\[\]]", " ", text).strip()
 
 
-def text_to_speech(text: str) -> tuple[bytes, str]:
-    """Returns the audio and its type. Only call this with text that passed the output guardrail."""
+def text_to_speech(text: str) -> tuple[bytes, str, list[tuple[str, float]]]:
+    """Returns the audio, its type, and when each word starts, in seconds (Sarvam gives no times).
+
+    Only call this with text that passed the output guardrail.
+    """
     text = speakable(text)
     if config.SARVAM_API_KEY:
         try:
             reply = _sarvam("text-to-speech", json={"text": text[:2500], "language_code": "en-IN",
                                                     "model": "bulbul:v3", "speaker": "priya"})
-            return base64.b64decode(reply["audios"][0]), "audio/wav"
+            return base64.b64decode(reply["audios"][0]), "audio/wav", []
         except (httpx.HTTPError, KeyError, IndexError, ValueError) as error:
             logging.warning("Sarvam text-to-speech failed, using Edge: %s", error)
     try:
-        stream = edge_tts.Communicate(text, config.VOICE_NAME, receive_timeout=20).stream_sync()
-        audio = b"".join(part["data"] for part in stream if part["type"] == "audio")
+        stream = edge_tts.Communicate(text, config.VOICE_NAME, boundary="WordBoundary",
+                                      receive_timeout=20).stream_sync()
+        audio, words = b"", []
+        for part in stream:
+            if part["type"] == "audio":
+                audio += part["data"]
+            elif part["type"] == "WordBoundary":
+                words.append((part["text"], part["offset"] / 10_000_000))
     except Exception as error:  # this free service can fail in many ways; the text answer still shows
         raise VoiceError("I couldn't read this answer aloud, but you can read it above.") from error
-    return audio, "audio/mp3"
+    return audio, "audio/mp3", words
