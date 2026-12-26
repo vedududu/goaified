@@ -12,7 +12,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 from psycopg.rows import dict_row
 
-from helpdesk.config import APP_DB
+from helpdesk.config import APP_DB, employee_code
 
 server = MCPServer("helpdesk-postgres")
 READ_ONLY = ToolAnnotations(read_only_hint=True)
@@ -27,13 +27,15 @@ def _query(sql: str, *values) -> list[dict]:
 @server.tool(annotations=READ_ONLY)
 def list_employees() -> list[dict]:
     """Employee ids and names, for the demo login dropdown. Not available to the agent."""
-    return _query("SELECT id, name, department FROM employees ORDER BY id")
+    rows = _query("SELECT id, name, department FROM employees ORDER BY id")
+    return [{**row, "code": employee_code(row["id"])} for row in rows]
 
 
 @server.tool(annotations=READ_ONLY)
 def get_profile(employee_id: int) -> list[dict]:
-    """The employee's own name, department and manager."""
-    return _query("SELECT name, department, manager FROM employees WHERE id = %s", employee_id)
+    """The employee's own ID, name, department and manager."""
+    rows = _query("SELECT name, department, manager FROM employees WHERE id = %s", employee_id)
+    return [{"employee_id": employee_code(employee_id), **row} for row in rows]
 
 
 @server.tool(annotations=READ_ONLY)

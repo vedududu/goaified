@@ -31,13 +31,13 @@ args = parser.parse_args()
 employees = {e["id"]: e for e in call_tool("list_employees")}
 while args.employee not in employees:
     for e in employees.values():
-        print(f"  {e['id']}: {e['name']} ({e['department']})")
+        print(f"  {e['id']}: {e['code']} {e['name']} ({e['department']})")
     typed = input("Log in as which number? ").strip()
     args.employee = int(typed) if typed.isdigit() else None
 
 if args.question:
     show(" ".join(args.question), args.employee)
 else:
-    print(f"\nLogged in as {employees[args.employee]['name']}. Press Enter on an empty line to stop.")
+    print(f"\nLogged in as {employees[args.employee]['name']} ({employees[args.employee]['code']}). Press Enter on an empty line to stop.")
     while question := input("\nYou: ").strip():
         show(question, args.employee)

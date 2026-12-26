@@ -19,6 +19,12 @@ APP_DB = {
     "sslmode": os.getenv("DB_SSLMODE", "prefer"),  # hosted databases need "require"
 }
 
+
+def employee_code(employee_id: int) -> str:
+    """The ID people see and say: employee 2 is E102."""
+    return f"E{100 + employee_id}"
+
+
 # Limits for the website, so visitors can't use up the free Groq quota. 0 means no limit.
 VISITOR_LIMIT = int(os.getenv("VISITOR_LIMIT", "10"))
 DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "60"))

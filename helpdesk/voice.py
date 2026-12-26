@@ -19,7 +19,8 @@ from helpdesk.llm import LLMUnavailable, transcribe_audio
 
 MAX_SECONDS = 60
 SILENCE_LEVEL = 60  # average loudness of a recording, out of 32768
-HINT = "An employee asks the HR and IT helpdesk about leave, WFH, VPN, laptop, reimbursement or password."
+HINT = ("An employee, such as E101, E102 or E110, asks the HR and IT helpdesk about leave, WFH, VPN, laptop, "
+        "reimbursement or password.")
 
 
 class VoiceError(Exception):
@@ -50,6 +51,25 @@ def _sarvam(path: str, **request) -> dict:
     return response.json()
 
 
+_NUMBERS = {word: n for n, word in enumerate("one two three four five six seven eight nine ten".split(), 1)}
+_SPOKEN_ID = re.compile(r"\b(?:he|e|ee|emp)[ ,.-]+(?:(?:one|a) hundred(?: and)? (?P<rest>one|two|three|four|five|six|seven|eight|nine|ten)"
+                        r"|one[ -](?P<ten>ten)|one[ -](?:zero|oh|o)[ -](?P<last>one|two|three|four|five|six|seven|eight|nine)"
+                        r"|(?P<number>1[01]\d))\b", re.I)
+
+
+def tidy_ids(text: str) -> str:
+    """Speech-to-text can write E102 as "he one hundred and two". This turns it back into E102."""
+    text = re.sub(r"\bE ?100 and (?:to|too|two)\b", "E102", text, flags=re.I)
+    text = re.sub(r"\bE ?1 (?:or|o|oh) ([1-9])\b", r"E10\1", text, flags=re.I)
+
+    def fix(found: re.Match) -> str:
+        if found["number"]:
+            return "E" + found["number"]
+        word = found["rest"] or found["ten"] or found["last"]
+        return f"E{100 + _NUMBERS[word.lower()]}"
+    return _SPOKEN_ID.sub(fix, text)
+
+
 def speech_to_text(audio: bytes, filename: str = "question.wav") -> str:
     _check_recording(audio)
     text = ""
@@ -67,7 +87,7 @@ def speech_to_text(audio: bytes, filename: str = "question.wav") -> str:
     text = text.strip()
     if not re.search(r"\w", text) or text.rstrip(".") == HINT.rstrip("."):
         raise VoiceError("I couldn't make out any words. Please try again.")
-    return text
+    return tidy_ids(text)
 
 
 # ---------- text to speech ----------

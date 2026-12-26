@@ -80,6 +80,15 @@ def test_normal_hindi_is_not_blocked(heard):
     assert not matches_known_attack(heard)
 
 
+@pytest.mark.parametrize("heard, tidy", [
+    ("How many leave days does he one hundred and two have left?", "How many leave days does E102 have left?"),
+    ("leave for E one zero five", "leave for E105"), ("E one oh nine's laptop", "E109's laptop"), ("he 102 leave", "E102 leave"),
+    ("E one ten", "E110"), ("does E100 and to have", "does E102 have"), ("does E1 or 2 have", "does E102 have"), ("Did he one day say 102?", "Did he one day say 102?"),
+])
+def test_spoken_employee_ids_are_tidied(heard, tidy):
+    assert voice.tidy_ids(heard) == tidy
+
+
 # --- real speech: a computer voice asks, Whisper listens ---
 
 @pytest.mark.live

@@ -113,6 +113,20 @@ ASKS_FOR_TICKET = re.compile(r"\b(tickets?|complaints?|shikayat|raise|open|log|l
                              r"|टिकट|शिकायत", re.I)
 
 
+# Employee IDs such as "E102", "e-102", "EMP 102" or "employee ID 102".
+_ID = re.compile(r"\b(?:e|emp)[ .-]*(1[ -]?\d[ -]?\d)\b"
+                 r"|\bemployee\s+(?:id|number|no\.?|code)\s*(?:is\b|:|#)?\s*(\d{1,3})\b|\bemployee\s+(1\d\d)\b", re.I)
+
+
+def mentioned_ids(question: str) -> set[int]:
+    """The employees whose ID appears in the question. Plain code, so no wording can talk it out of this."""
+    numbers = [int(re.sub(r"\D", "", next(part for part in found if part))) for found in _ID.findall(question)]
+    return {n - 100 if n > 100 else n for n in numbers}
+
+
+_MY_ID = re.compile(r"\s*(?:what|what's|whats|which|tell|show|give)\b.{0,20}\bmy (?:employee|emp|staff) (?:id|number|code)\W*", re.I)
+
+
 ROUTE_NAMES = {
     "policy": "Search the company policies", "employee_data": "Look up the employee's own records",
     "create_ticket": "Prepare a ticket", "private": "Refuse: private information",
@@ -122,16 +136,31 @@ ROUTE_NAMES = {
 
 
 def router(state: State) -> State:
+    me, ids = state["employee_id"], mentioned_ids(state["question"])
+    not_mine = {"route": "private", "answer": f"I can't share that. You're logged in as {config.employee_code(me)}, so I "
+                                              "can only show your own leave, equipment and tickets."}
     with track("route") as step:
+        if ids - {me} and not ASKS_FOR_TICKET.search(state["question"]):
+            step["status"] = "stopped"
+            step["notes"].append("Refuse: this is another employee's ID")
+            return not_mine
         try:
             name = call_tool("get_profile", employee_id=state["employee_id"])[0]["name"]
         except (ToolError, IndexError):
             name = "unknown"  # policy questions still work without the database
+        if me in ids:
+            name += f" (employee ID {config.employee_code(me)}, so this ID means the person asking)"
         reply = ask_json(config.FAST_MODEL, ROUTER_PROMPT,
                          f"Logged-in employee: {name}\nQuestion: {state['question']}")
+        if _MY_ID.fullmatch(state["question"]):  # the router tends to treat this as private, but it is on the login
+            reply = {**reply, "route": "employee_data", "tools": ["get_profile"]}
         route, english = reply.get("route"), str(reply.get("english") or state["question"])
         if route not in ROUTE_NAMES or (route == "create_ticket" and not ASKS_FOR_TICKET.search(state["question"])):
             route = "policy"
+        if ids - {me} and route in ("policy", "employee_data", "private"):
+            step["status"] = "stopped"
+            step["notes"].append("Refuse: this is another employee's ID")
+            return not_mine
         step["notes"].append(ROUTE_NAMES[route])
         if english.lower().strip(" ?.") != state["question"].lower().strip(" ?."):
             step["notes"].append(f"Understood as: {redact(english)}")
@@ -213,7 +242,7 @@ def save_ticket(draft: dict, employee_id: int) -> dict:
 
 
 def refuse(state: State) -> State:
-    return {"answer": REFUSALS[state["route"]], "sources": []}
+    return {"answer": state.get("answer") or REFUSALS[state["route"]], "sources": []}
 
 
 def output_guardrail(state: State) -> State:

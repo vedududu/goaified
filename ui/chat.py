@@ -110,7 +110,7 @@ with st.sidebar:
     st.button("New chat", icon=":material/edit_square:", on_click=new_chat, width="stretch")
     # Changing the employee clears the chat, so nobody sees the last person's answers.
     employee_id = st.selectbox("Logged in as (demo)", list(employees), key="employee", on_change=new_chat,
-                               format_func=lambda i: f"{employees[i]['name']} · {employees[i]['department']}")
+                               format_func=lambda i: f"{employees[i]['code']} · {employees[i]['name']}")
     read_aloud = st.toggle("Read answers aloud", key="read_aloud", help="Answers to spoken questions are always read aloud.")
     st.session_state.update(last_employee=employee_id, last_read_aloud=read_aloud)
     if questions_left() is not None:

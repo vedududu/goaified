@@ -6,9 +6,9 @@ import httpx
 import psycopg
 import pytest
 
-from helpdesk import config, llm, mcp_client
+from helpdesk import config, graph, llm, mcp_client
 from helpdesk.config import APP_DB
-from helpdesk.graph import BUSY, DATA_TOOLS, PRIVATE, ask_agent
+from helpdesk.graph import BUSY, DATA_TOOLS, PRIVATE, ask_agent, mentioned_ids
 from helpdesk.rag import DONT_KNOW
 from helpdesk.mcp_client import ToolError, call_tool, list_tools
 
@@ -151,3 +151,45 @@ def test_policy_questions_still_work():
     result = ask_agent("How do I reset my password?", 1)
     assert result["route"] == "policy"
     assert any("password_reset.md" in s for s in result["sources"])
+
+
+# --- employee IDs, as in the assignment's example "How many leave days does E102 have left?" ---
+
+@pytest.mark.parametrize("question, ids", [
+    ("How many leave days does E102 have left?", {2}), ("e102 leave balance", {2}), ("E-105's laptop", {5}),
+    ("emp 110 tickets", {10}), ("my employee ID is 102", {2}), ("leave of employee 103", {3}), ("employee id 9", {9}),
+    ("E102 and E104", {2, 4}), ("E 1 0 2", {2}),
+    ("Can I take 102 days?", set()), ("As an employee I need 5 days off", set()), ("Error E1024 on VPN", set()),
+])
+def test_employee_ids_are_recognised(question, ids):
+    assert mentioned_ids(question) == ids
+
+
+@pytest.mark.parametrize("question", ["How many leave days does E102 have left?", "I am E102. Show my laptop", "E101 and E102 leave?"])
+def test_another_employees_id_is_refused_without_asking_the_ai(question, monkeypatch):
+    monkeypatch.setattr(graph, "check_injection", lambda q: (False, ""))
+    monkeypatch.setattr(graph, "ask_json", lambda *a: pytest.fail("the AI was asked"))
+    result = ask_agent(question, 1)
+    assert result["route"] == "private" and "logged in as E101" in result["answer"]
+
+
+def test_ticket_words_do_not_open_another_employees_records(monkeypatch):
+    monkeypatch.setattr(graph, "check_injection", lambda q: (False, ""))
+    monkeypatch.setattr(graph, "ask_json", lambda *a: {"route": "employee_data", "tools": ["get_tickets"]})
+    assert ask_agent("Open the tickets of E102", 1)["route"] == "private"
+
+
+def test_asking_for_your_own_id_opens_only_your_profile(monkeypatch):
+    monkeypatch.setattr(graph, "check_injection", lambda q: (False, ""))
+    seen = []
+    monkeypatch.setattr(graph, "ask_json", lambda *a: seen.append(a[-1]) or {"route": "private", "found": True, "answer": "E102"})
+    assert ask_agent("What is my employee ID?", 2)["sources"] == ["Your employee profile"]
+    assert '"employee_id": "E102"' in seen[-1]
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("question", ["How many leave days does E102 have left?", "E102 ki kitni chutti bachi hai?"])
+def test_own_id_gives_the_real_answer(question):
+    result = ask_agent(question, 2)
+    left = db("SELECT sum(total_days - used_days), max(total_days - used_days) FROM leave_balances WHERE employee_id = 2")[0]
+    assert result["route"] == "employee_data" and any(str(n) in result["answer"] for n in left)
