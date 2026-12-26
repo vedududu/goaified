@@ -36,6 +36,10 @@ BACKUP_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"
 GUARD_MODEL = "meta-llama/llama-prompt-guard-2-86m"
 GUARD_THRESHOLD = 0.5
 
+# Voice
+SPEECH_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"]  # the second is the backup
+VOICE_NAME = os.getenv("VOICE_NAME", "en-IN-NeerjaNeural")
+
 # Search settings
 USE_RERANKER = os.getenv("USE_RERANKER", "true").lower() == "true"
 MIN_RERANK_SCORE = float(os.getenv("MIN_RERANK_SCORE", "-8"))

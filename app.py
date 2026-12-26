@@ -1,6 +1,7 @@
 """The chat screen. Start it with: streamlit run app.py"""
 import streamlit as st
 
+from helpdesk import voice
 from helpdesk.graph import ask_agent
 from helpdesk.mcp_client import ToolError, call_tool
 from helpdesk.rag import policy_search
@@ -42,9 +43,14 @@ def plain(text: str) -> str:
     return text.replace("$", "\\$")
 
 
-def show(message: dict) -> None:
+def show(message: dict, play: bool = False) -> None:
     with st.chat_message(message["role"]):
         st.markdown(plain(message["text"]))
+        if message.get("spoken"):
+            st.caption("🎤 Asked by voice")
+        if message.get("audio"):
+            data, kind = message["audio"]
+            st.audio(data, format=kind, autoplay=play)
         for source in message.get("sources", []):
             st.caption(f"Source: {plain(source)}")
         if message.get("route") in PATHS:
@@ -70,22 +76,43 @@ with st.sidebar:
                                format_func=lambda i: f"{employees[i]['name']} ({employees[i]['department']})")
     st.caption("This dropdown stands in for a real login in this demo.")
     st.button("New chat", on_click=new_chat)
+    read_aloud = st.toggle("Read every answer aloud", help="Answers to spoken questions are always read aloud.")
     st.subheader("Try asking")
     clicked = next((text for text in EXAMPLES if st.button(text, key=text, width="stretch")), None)
 
 st.title("HR/IT Helpdesk")
-st.caption("Ask about company policies, your own leave, equipment and tickets, or raise a new ticket.")
+st.caption("Ask about company policies, your own leave, equipment and tickets, or raise a new ticket. "
+           "To ask by voice, click the microphone in the box below, speak, then click the tick.")
 
 for message in st.session_state.messages:
     show(message)
 
-question = st.chat_input("Type your question") or clicked
+entered = st.chat_input("Type or speak your question", accept_audio=True)
+question, spoken = clicked, False
+if entered:
+    question = entered.text
+    if entered.audio:
+        try:
+            with st.spinner("Listening..."):
+                # From here on, a spoken question is treated exactly like a typed one.
+                question = f"{question} {voice.speech_to_text(entered.audio.getvalue())}".strip()
+                spoken = True
+        except voice.VoiceError as problem:
+            st.warning(str(problem))
+            question = None
+
 if question:
-    asked = {"role": "user", "text": question}
+    asked = {"role": "user", "text": question, "spoken": spoken}
     st.session_state.messages.append(asked)
     show(asked)
     with st.spinner("Checking..."):
         result = ask_agent(question, employee_id)
     answered = {"role": "assistant", "text": result["answer"], "sources": result["sources"], "route": result["route"]}
+    if spoken or read_aloud:
+        try:
+            with st.spinner("Preparing the voice..."):
+                answered["audio"] = voice.text_to_speech(result["answer"])
+        except voice.VoiceError as problem:
+            st.toast(str(problem))
     st.session_state.messages.append(answered)
-    show(answered)
+    show(answered, play=True)

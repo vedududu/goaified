@@ -1,4 +1,4 @@
-"""Talks to Groq. Every LLM call in the project goes through ask_json() or ask_guard()."""
+"""Talks to Groq. Every LLM call in the project goes through this file."""
 import json
 import re
 from functools import lru_cache
@@ -46,6 +46,18 @@ def ask_guard(model: str, text: str) -> float:
         return float(response.choices[0].message.content)
     except (APIError, ValueError) as error:
         raise LLMUnavailable(str(error)) from error
+
+
+def transcribe_audio(models: list[str], audio: bytes, filename: str, hint: str) -> str:
+    """Speech to text with Whisper. The hint helps it spell words like VPN and WFH."""
+    problem = None
+    for model in models:
+        try:
+            return _client().audio.transcriptions.create(
+                model=model, file=(filename, audio), prompt=hint, temperature=0).text
+        except APIError as error:
+            problem = error
+    raise LLMUnavailable(str(problem))
 
 
 def _ask_one(model: str, system: str, user: str) -> dict:
