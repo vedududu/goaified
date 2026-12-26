@@ -3,17 +3,21 @@ import json
 import re
 from functools import lru_cache
 
-from groq import Groq
+from groq import APIConnectionError, Groq, InternalServerError, RateLimitError
 
-from helpdesk.config import GROQ_API_KEY
+from helpdesk.config import BACKUP_MODELS, GROQ_API_KEY
+
+
+class LLMUnavailable(Exception):
+    """Every model is out of quota or unreachable."""
 
 
 @lru_cache
 def _client() -> Groq:
     if not GROQ_API_KEY:
         raise RuntimeError("GROQ_API_KEY is empty. Add it to your .env file.")
-    # Retries by itself when Groq says "too many requests".
-    return Groq(api_key=GROQ_API_KEY, max_retries=5, timeout=60)
+    # Waits and retries by itself when we send too much in one minute.
+    return Groq(api_key=GROQ_API_KEY, max_retries=2, timeout=30)
 
 
 def _plain_characters(text: str) -> str:
@@ -24,13 +28,24 @@ def _plain_characters(text: str) -> str:
 
 
 def ask_json(model: str, system: str, user: str) -> dict:
-    """Send a prompt and get a Python dictionary back."""
+    """Send a prompt and get a Python dictionary back. Tries backup models if needed."""
+    problem = None
+    for name in dict.fromkeys([model, *BACKUP_MODELS]):
+        try:
+            return _ask_one(name, system, user)
+        except (RateLimitError, APIConnectionError, InternalServerError) as error:
+            problem = error
+    raise LLMUnavailable(str(problem))
+
+
+def _ask_one(model: str, system: str, user: str) -> dict:
+    options = {"reasoning_effort": "low"} if "gpt-oss" in model else {}
     response = _client().chat.completions.create(
         model=model,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         response_format={"type": "json_object"},
-        reasoning_effort="low",
         temperature=0,
         max_completion_tokens=2000,
+        **options,
     )
     return json.loads(_plain_characters(response.choices[0].message.content))

@@ -20,7 +20,7 @@ from helpdesk import config
 from helpdesk.llm import ask_json
 
 MAX_WORDS = 220  # longer sections are split into pieces of about this size
-DONT_KNOW = ("I don't know. I couldn't find this in the company policies. "
+DONT_KNOW = ("I don't know. I couldn't find this in the company policies or your records. "
              "Please ask through the HR/IT helpdesk portal.")
 
 
@@ -166,6 +166,8 @@ the numbered policy extracts.
 Rules:
 - Put the number of each extract you used after the fact it supports, like [1].
 - Include exact numbers, deadlines and approval steps that matter to the question.
+- If the employee gives their own facts, apply the rule to them. Example: the rule says "at least
+  60" and they have 50, so the answer is no.
 - Be brief: 1 to 4 sentences, in simple words.
 - If the extracts do not answer the question, set "found" to false. Never guess and never use
   outside knowledge.

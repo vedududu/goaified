@@ -29,6 +29,8 @@ os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
 # LLMs: the big one writes answers, the small one does quick checks
 ANSWER_MODEL = os.getenv("ANSWER_MODEL", "openai/gpt-oss-120b")
 FAST_MODEL = os.getenv("FAST_MODEL", "openai/gpt-oss-20b")
+# Groq's free plan has a daily limit per model. When one runs out, the next is tried.
+BACKUP_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
 # Search settings
 USE_RERANKER = os.getenv("USE_RERANKER", "true").lower() == "true"
