@@ -2,4 +2,8 @@
 .venv/
 __pycache__/
 .pytest_cache/
-chroma_db/
+
+# Made or downloaded by the code
+.chroma/
+.models/
+.scale_test/

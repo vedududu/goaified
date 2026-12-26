@@ -20,3 +20,16 @@ APP_DB = {
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
+
+# Folders the code creates by itself (git ignores them)
+CHROMA_DIR = ROOT / ".chroma"
+MODEL_DIR = ROOT / ".models"
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+
+# LLMs: the big one writes answers, the small one does quick checks
+ANSWER_MODEL = os.getenv("ANSWER_MODEL", "openai/gpt-oss-120b")
+FAST_MODEL = os.getenv("FAST_MODEL", "openai/gpt-oss-20b")
+
+# Search settings
+USE_RERANKER = os.getenv("USE_RERANKER", "true").lower() == "true"
+MIN_RERANK_SCORE = float(os.getenv("MIN_RERANK_SCORE", "-8"))
