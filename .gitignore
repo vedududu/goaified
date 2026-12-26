@@ -7,3 +7,7 @@ __pycache__/
 .chroma/
 .models/
 .scale_test/
+
+# Settings for the hosted website (contains keys)
+cloud_secrets.toml
+.streamlit/secrets.toml

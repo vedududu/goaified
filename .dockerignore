@@ -6,3 +6,5 @@
 .scale_test
 .pytest_cache
 **/__pycache__
+cloud_secrets.toml
+.streamlit/secrets.toml

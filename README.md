@@ -163,3 +163,4 @@ streamlit run app.py
 | `python scripts/ask.py` | Chat in the terminal |
 | `python scripts/run_eval.py --all --fresh` | Runs all 50 questions again |
 | `python scripts/compare_search.py` | Repeats the re-ranker comparison |
+| `python scripts/setup_cloud_db.py` | Fills a hosted Postgres for the online demo, and writes the settings the website needs |

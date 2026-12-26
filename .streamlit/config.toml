@@ -10,6 +10,7 @@ baseRadius = "large"
 
 [client]
 toolbarMode = "minimal"
+showErrorDetails = "none"
 
 [server]
 showEmailPrompt = false
