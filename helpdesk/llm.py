@@ -1,9 +1,9 @@
-"""Talks to Groq. Every LLM call in the project goes through ask_json()."""
+"""Talks to Groq. Every LLM call in the project goes through ask_json() or ask_guard()."""
 import json
 import re
 from functools import lru_cache
 
-from groq import APIConnectionError, Groq, InternalServerError, RateLimitError
+from groq import APIConnectionError, APIError, Groq, InternalServerError, RateLimitError
 
 from helpdesk.config import BACKUP_MODELS, GROQ_API_KEY
 
@@ -36,6 +36,16 @@ def ask_json(model: str, system: str, user: str) -> dict:
         except (RateLimitError, APIConnectionError, InternalServerError) as error:
             problem = error
     raise LLMUnavailable(str(problem))
+
+
+def ask_guard(model: str, text: str) -> float:
+    """How much a text looks like prompt injection, from 0 to 1."""
+    try:
+        response = _client().chat.completions.create(
+            model=model, messages=[{"role": "user", "content": text}])
+        return float(response.choices[0].message.content)
+    except (APIError, ValueError) as error:
+        raise LLMUnavailable(str(error)) from error
 
 
 def _ask_one(model: str, system: str, user: str) -> dict:

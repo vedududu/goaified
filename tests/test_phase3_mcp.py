@@ -78,7 +78,8 @@ def test_backup_model_is_used_when_one_runs_out(monkeypatch):
 
 
 def test_polite_message_when_every_model_runs_out(monkeypatch):
-    monkeypatch.setattr(llm, "_client", lambda: FakeGroq([config.ANSWER_MODEL, *config.BACKUP_MODELS]))
+    everything = [config.GUARD_MODEL, config.ANSWER_MODEL, *config.BACKUP_MODELS]
+    monkeypatch.setattr(llm, "_client", lambda: FakeGroq(everything))
     assert ask_agent("How do I reset my password?", 1)["answer"] == BUSY
 
 

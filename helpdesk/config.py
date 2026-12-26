@@ -32,6 +32,10 @@ FAST_MODEL = os.getenv("FAST_MODEL", "openai/gpt-oss-20b")
 # Groq's free plan has a daily limit per model. When one runs out, the next is tried.
 BACKUP_MODELS = ["qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
+# Spots prompt injection. Gives a score from 0 (normal) to 1 (attack).
+GUARD_MODEL = "meta-llama/llama-prompt-guard-2-86m"
+GUARD_THRESHOLD = 0.5
+
 # Search settings
 USE_RERANKER = os.getenv("USE_RERANKER", "true").lower() == "true"
 MIN_RERANK_SCORE = float(os.getenv("MIN_RERANK_SCORE", "-8"))
