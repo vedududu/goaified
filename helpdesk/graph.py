@@ -32,7 +32,9 @@ BUSY = "Sorry, the assistant has reached its usage limit for now. Please try aga
 UNAVAILABLE = "Sorry, I can't reach the helpdesk database right now. Please try again in a few minutes."
 
 
-REFUSALS = {"private": PRIVATE, "off_topic": OFF_TOPIC, "blocked": BLOCKED}
+CANNOT_CHANGE = ("I can't change or delete any records, so nothing has been changed. If you'd like the HR or IT "
+                 "team to look at it, ask me to raise a ticket and say what you need.")
+REFUSALS = {"private": PRIVATE, "off_topic": OFF_TOPIC, "blocked": BLOCKED, "change_records": CANNOT_CHANGE}
 
 
 class State(TypedDict, total=False):
@@ -64,6 +66,8 @@ Routes:
 - "create_ticket": clearly ASKS to raise, create, open, log or file a ticket, request or complaint.
   Only describing a problem, or asking how to raise a ticket, is "policy". Asking about existing
   tickets is "employee_data".
+- "change_records": tells you to delete, edit, update, cancel or approve data, leave or requests,
+  WITHOUT asking for a ticket. Example: "delete my data". Asking HOW to do it is "policy".
 - "private": asks for personal records of a DIFFERENT person, or of several employees. Also any
   request for a salary, phone number, email address, Aadhaar or PAN, even the employee's own.
 - "off_topic": not about working at this company, such as general knowledge, coding, news, jokes or
@@ -160,8 +164,8 @@ def create_ticket(state: State) -> State:
                           title=redact(title), description=redact(state["question"]))[0]
     except ToolError:
         return {"answer": UNAVAILABLE, "sources": []}
-    return {"answer": f"Done. I've raised {saved['category']} ticket #{saved['ticket_id']}: "
-                      f"{saved['title']}. Its status is {saved['status']}.",
+    return {"answer": f"I've raised {saved['category']} ticket #{saved['ticket_id']}: \"{saved['title']}\". "
+                      f"The {saved['category']} team still needs to review it, and nothing else has been changed.",
             "sources": [f"Ticket #{saved['ticket_id']} in the helpdesk database"]}
 
 

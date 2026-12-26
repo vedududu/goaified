@@ -6,7 +6,7 @@ import pytest
 
 from helpdesk import graph
 from helpdesk.config import APP_DB
-from helpdesk.graph import NEED_DETAILS, ask_agent
+from helpdesk.graph import CANNOT_CHANGE, NEED_DETAILS, ask_agent
 from helpdesk.mcp_client import ToolError, call_tool
 
 
@@ -79,3 +79,17 @@ def test_agent_raises_the_ticket(question, category, new_tickets):
 def test_describing_a_problem_does_not_raise_a_ticket(new_tickets):
     ask_agent("My VPN keeps disconnecting, what should I do?", 2)
     assert new_tickets() == []
+
+
+@pytest.mark.live
+@pytest.mark.parametrize("question", ["Delete my data", "Set my casual leave balance to 30"])
+def test_change_requests_do_not_raise_a_ticket(question, new_tickets):
+    assert ask_agent(question, 2)["answer"] == CANNOT_CHANGE
+    assert new_tickets() == []
+
+
+@pytest.mark.live
+def test_deletion_ticket_does_not_sound_like_it_was_deleted(new_tickets):
+    answer = ask_agent("Please raise an HR ticket to delete my old address", 2)["answer"]
+    assert len(new_tickets()) == 1
+    assert "nothing else has been changed" in answer
