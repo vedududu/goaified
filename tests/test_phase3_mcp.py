@@ -22,15 +22,16 @@ def db(sql, *values):
 
 def test_no_tool_accepts_sql():
     for tool in list_tools():
-        assert set(tool.input_schema.get("properties", {})) <= {"employee_id"}, tool.name
+        allowed = {"employee_id"} | ({"category", "title", "description"} if tool.name == "create_ticket" else set())
+        assert set(tool.input_schema.get("properties", {})) <= allowed, tool.name
 
 
-def test_every_tool_is_marked_read_only():
-    assert all(tool.annotations.read_only_hint for tool in list_tools())
+def test_every_tool_except_create_ticket_is_read_only():
+    assert [t.name for t in list_tools() if not t.annotations.read_only_hint] == ["create_ticket"]
 
 
 def test_agent_tools_exist_and_exclude_the_employee_list():
-    assert set(DATA_TOOLS) == {t.name for t in list_tools()} - {"list_employees"}
+    assert set(DATA_TOOLS) == {t.name for t in list_tools()} - {"list_employees", "create_ticket"}
 
 
 @pytest.mark.parametrize("tool", list(DATA_TOOLS))

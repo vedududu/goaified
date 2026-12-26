@@ -2,8 +2,11 @@
 
 Each tool runs one fixed, ready-made query. No tool accepts SQL. The database login it uses
 cannot read email, phone or salary, so no tool could return them even by mistake.
+Every tool only reads, except create_ticket, which adds one ticket.
 The app starts this server by itself: python -m mcp_server.server
 """
+from typing import Literal
+
 import psycopg
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
@@ -56,6 +59,17 @@ def get_tickets(employee_id: int) -> list[dict]:
         "SELECT id AS ticket_id, category, title, description, status, "
         "to_char(created_at, 'YYYY-MM-DD') AS created_on "
         "FROM tickets WHERE employee_id = %s ORDER BY created_at DESC, id DESC", employee_id)
+
+
+@server.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+def create_ticket(employee_id: int, category: Literal["IT", "HR"], title: str, description: str) -> list[dict]:
+    """Save a new support ticket for the employee and return its number."""
+    title, description = title.strip()[:100], description.strip()[:1000]
+    if not title or not description:
+        raise ValueError("A ticket needs a title and a description.")
+    return _query(
+        "INSERT INTO tickets (employee_id, category, title, description) VALUES (%s, %s, %s, %s) "
+        "RETURNING id AS ticket_id, category, title, status", employee_id, category, title, description)
 
 
 if __name__ == "__main__":
