@@ -4,6 +4,8 @@
 
 An assistant that answers employees' HR and IT questions, by text or by voice.
 
+**Try it live:** https://sentientdesk.streamlit.app (it may take a minute to wake up if nobody has used it for a while)
+
 - **Policy questions:** searches 8 company policies and names its sources. Says "I don't know" when they don't cover something.
 - **Personal questions:** looks up the logged-in employee's own leave, equipment and tickets in Postgres, through an MCP server.
 - **Tickets:** drafts an IT or HR ticket when asked, and saves it only after the employee clicks Create.
